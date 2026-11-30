@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One probe run on one contract",
+  "type": "object",
+  "required": ["contract", "probes"],
+  "properties": {
+    "contract": {
+      "type": "object",
+      "required": ["wasm_sha256", "origin"],
+      "properties": {
+        "wasm_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "origin": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": { "enum": ["mainnet", "testnet", "repo-build", "audit-commit"] },
+            "contract_id": { "type": "string" },
+            "ledger": { "type": "integer" },
+            "repo": { "type": "string" },
+            "commit": { "type": "string" },
+            "audit_finding_id": { "type": "integer" },
+            "side": { "enum": ["vulnerable", "fixed"] }
+          }
+        },
+        "sdk_version": { "type": "string" },
+        "wasm_bytes": { "type": "integer" },
+        "exported_functions": { "type": "integer" },
+        "loaded": { "type": "boolean" },
+        "load_error": { "type": "string" }
+      }
+    },
+    "probes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["probe", "outcome"],
+        "properties": {
+          "probe": { "enum": ["unauthenticated-write", "zero-or-empty-input", "negative-amount", "ttl-time-warp", "self-interaction", "budget-and-bloat"] },
+          "outcome": { "enum": ["flagged", "clean", "inconclusive", "not-applicable", "error"] },
+          "reason": { "type": "string" },
+          "function": { "type": "string" },
+          "calls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["function", "args", "result"],
+              "properties": {
+                "function": { "type": "string" },
+                "args": { "type": "object" },
+                "result": { "enum": ["ok", "contract-error", "auth-error", "budget-exceeded", "archived", "trap"] },
+                "detail": { "type": "string" },
+                "cpu_instructions": { "type": "integer" },
+                "memory_bytes": { "type": "integer" }
+              }
+            }
+          },
+          "citations": { "type": "array", "items": { "type": "integer" } }
+        }
+      }
+    }
+  }
+}
