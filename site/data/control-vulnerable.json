@@ -1,0 +1,181 @@
+{
+  "contract": {
+    "wasm_sha256": "b09907ee5a2b00c09e5a2efc2da7b975bdc5b20fc0a7a7cd702e75a08d51f95d",
+    "origin": {
+      "kind": "repo-build",
+      "repo": "devodii/soroban-audit-probes",
+      "commit": "controls/vault",
+      "side": "vulnerable"
+    },
+    "wasm_bytes": 1650,
+    "exported_functions": 4,
+    "setup": [
+      {
+        "function": "initialize",
+        "result": "ok"
+      }
+    ],
+    "loaded": true
+  },
+  "functions": [
+    {
+      "name": "balance",
+      "exercised": true,
+      "baseline": "ok",
+      "changed_state": false,
+      "acts_for_an_address": true
+    },
+    {
+      "name": "deposit",
+      "exercised": true,
+      "baseline": "ok",
+      "changed_state": true,
+      "acts_for_an_address": true,
+      "without_authorisation": "ok",
+      "with_minus_one": "ok"
+    },
+    {
+      "name": "set_admin",
+      "exercised": true,
+      "baseline": "ok",
+      "changed_state": true,
+      "acts_for_an_address": true,
+      "without_authorisation": "ok"
+    },
+    {
+      "name": "initialize",
+      "exercised": true,
+      "baseline": "ok",
+      "changed_state": true,
+      "acts_for_an_address": true
+    }
+  ],
+  "probes": [
+    {
+      "probe": "unauthenticated-write",
+      "outcome": "flagged",
+      "reason": "accepted the changed input and changed state in deposit, set_admin",
+      "function": "deposit",
+      "calls": [
+        {
+          "function": "deposit",
+          "args": {
+            "amount": "a plain value for i128",
+            "user": "a plain value for address"
+          },
+          "result": "ok",
+          "changed_state": true
+        },
+        {
+          "function": "deposit",
+          "args": {
+            "amount": "a plain value for i128",
+            "user": "a plain value for address"
+          },
+          "result": "ok",
+          "changed_state": true
+        },
+        {
+          "function": "set_admin",
+          "args": {
+            "new_admin": "a plain value for address"
+          },
+          "result": "ok",
+          "changed_state": true
+        },
+        {
+          "function": "set_admin",
+          "args": {
+            "new_admin": "a plain value for address"
+          },
+          "result": "ok",
+          "changed_state": true
+        }
+      ],
+      "citations": [
+        305,
+        308,
+        505,
+        804,
+        735
+      ]
+    },
+    {
+      "probe": "negative-amount",
+      "outcome": "flagged",
+      "reason": "accepted the changed input and changed state in deposit",
+      "function": "deposit",
+      "calls": [
+        {
+          "function": "deposit",
+          "args": {
+            "amount": "a plain value for i128",
+            "user": "a plain value for address"
+          },
+          "result": "ok",
+          "changed_state": true
+        },
+        {
+          "function": "deposit",
+          "args": {
+            "amount": "-1 for i128",
+            "user": "a plain value for address"
+          },
+          "result": "ok",
+          "changed_state": true
+        }
+      ],
+      "citations": [
+        159,
+        634,
+        749
+      ]
+    },
+    {
+      "probe": "zero-or-empty-input",
+      "outcome": "not-applicable",
+      "reason": "this probe is not enabled yet",
+      "calls": [],
+      "citations": [
+        207,
+        511
+      ]
+    },
+    {
+      "probe": "ttl-time-warp",
+      "outcome": "not-applicable",
+      "reason": "this probe is not enabled yet",
+      "calls": [],
+      "citations": [
+        1018,
+        1071,
+        553,
+        729
+      ]
+    },
+    {
+      "probe": "self-interaction",
+      "outcome": "not-applicable",
+      "reason": "this probe is not enabled yet",
+      "calls": [],
+      "citations": [
+        620,
+        1073,
+        813,
+        826
+      ]
+    },
+    {
+      "probe": "budget-and-bloat",
+      "outcome": "not-applicable",
+      "reason": "this probe is not enabled yet",
+      "calls": [],
+      "citations": [
+        51,
+        208,
+        544,
+        545
+      ]
+    }
+  ]
+}
