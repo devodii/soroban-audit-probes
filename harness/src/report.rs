@@ -5,6 +5,13 @@ pub struct Report {
     pub contract: ContractInfo,
     pub functions: Vec<FunctionRecord>,
     pub probes: Vec<ProbeResult>,
+    pub decompiled: Vec<DecompiledFunction>,
+}
+
+#[derive(Serialize)]
+pub struct DecompiledFunction {
+    pub function: String,
+    pub source: String,
 }
 
 #[derive(Serialize)]

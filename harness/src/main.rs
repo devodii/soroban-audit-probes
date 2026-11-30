@@ -1,3 +1,4 @@
+mod decompiled;
 mod probes;
 mod report;
 mod run;
@@ -82,10 +83,12 @@ fn main() -> ExitCode {
             }
         }
     };
+    let decompiled = decompiled::flagged(&wasm, &probes);
     let text = serde_json::to_string_pretty(&Report {
         contract: info,
         functions,
         probes,
+        decompiled,
     })
     .expect("the report serialises");
     match option("--out") {
