@@ -186,10 +186,15 @@ enum Attempt {
     Failed(String),
 }
 
+const SETUP_CPU: u64 = 2_000_000_000;
+const SETUP_MEMORY: u64 = 400_000_000;
+
 fn attempt(wasm: &[u8], entries: &[ScSpecEntry], stubs: &[[u8; 32]]) -> Attempt {
     let env = Env::default();
     env.mock_all_auths();
-    env.cost_estimate().budget().reset_default();
+    env.cost_estimate()
+        .budget()
+        .reset_limits(SETUP_CPU, SETUP_MEMORY);
     stubbed(&env, stubs);
     let generator = Generator::new(&env, entries);
     let constructor = functions(entries)
