@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  controls:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: stellar/stellar-cli@f2a7b74175c34585f3b30a1abf42a2d41cbcc390 # v30.0.1
+        with:
+          version: 30.0.1
+      - run: rustup update stable && rustup target add wasm32v1-none
+      - name: Check the formatting
+        working-directory: harness
+        run: cargo fmt --check
+      - name: Build the probe runner
+        working-directory: harness
+        run: cargo build --locked
+      - name: Build the control contract with its bugs and with the fixes
+        working-directory: controls/vault
+        run: |
+          stellar contract build
+          cp target/wasm32v1-none/release/vault.wasm "$RUNNER_TEMP/vulnerable.wasm"
+          stellar contract build --features fixed
+          cp target/wasm32v1-none/release/vault.wasm "$RUNNER_TEMP/fixed.wasm"
+      - name: The probes flag the control that has the bugs
+        run: |
+          harness/target/debug/probe-runner "$RUNNER_TEMP/vulnerable.wasm" > vulnerable.json
+          jq -e '[.probes[] | select(.outcome == "flagged") | .probe] | contains(["unauthenticated-write", "negative-amount"])' vulnerable.json
+      - name: The probes stay quiet on the control that has the fixes
+        run: |
+          harness/target/debug/probe-runner "$RUNNER_TEMP/fixed.wasm" > fixed.json
+          jq -e '[.probes[] | select(.outcome == "flagged")] | length == 0' fixed.json
