@@ -1,8 +1,10 @@
+use std::cell::RefCell;
+
 use soroban_sdk::{
     testutils::Address as _,
-    xdr::{ScSpecEntry, ScSpecFunctionV0, ScSpecTypeDef, ScSpecUdtUnionCaseV0},
-    Address, Bytes, Env, IntoVal, Map, String as SorobanString, Symbol, Val, Vec as SorobanVec,
-    I256, U256,
+    xdr::{ScSpecEntry, ScSpecFunctionV0, ScSpecTypeDef, ScSpecUdtUnionCaseV0, ScVal},
+    Address, Bytes, Env, IntoVal, Map, String as SorobanString, Symbol, TryFromVal, Val,
+    Vec as SorobanVec, I256, U256,
 };
 
 const MAX_DEPTH: usize = 4;
@@ -23,11 +25,20 @@ pub struct Argument {
 pub struct Generator<'a> {
     env: &'a Env,
     entries: &'a [ScSpecEntry],
+    addresses: RefCell<Vec<String>>,
 }
 
 impl<'a> Generator<'a> {
     pub fn new(env: &'a Env, entries: &'a [ScSpecEntry]) -> Self {
-        Self { env, entries }
+        Self {
+            env,
+            entries,
+            addresses: RefCell::new(Vec::new()),
+        }
+    }
+
+    pub fn addresses(&self) -> Vec<String> {
+        self.addresses.borrow().clone()
     }
 
     pub fn arguments(
@@ -59,7 +70,7 @@ impl<'a> Generator<'a> {
             return None;
         }
         let env = self.env;
-        let number = match shape {
+        let number: i64 = match shape {
             Shape::Valid => 1,
             Shape::Zero => 0,
             Shape::Negative => -1,
@@ -87,7 +98,11 @@ impl<'a> Generator<'a> {
             }
             ScSpecTypeDef::Symbol => Symbol::new(env, "a").into_val(env),
             ScSpecTypeDef::Address | ScSpecTypeDef::MuxedAddress => {
-                Address::generate(env).into_val(env)
+                let value: Val = Address::generate(env).into_val(env);
+                if let Ok(address) = ScVal::try_from_val(env, &value) {
+                    self.addresses.borrow_mut().push(format!("{address:?}"));
+                }
+                value
             }
             ScSpecTypeDef::Option(inner) => self.value(&inner.value_type, shape, depth + 1)?,
             ScSpecTypeDef::Vec(inner) => {

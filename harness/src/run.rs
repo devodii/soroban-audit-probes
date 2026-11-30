@@ -45,6 +45,7 @@ pub struct Call {
     pub arguments: Vec<(String, String)>,
     pub outcome: Outcome,
     pub changed_state: bool,
+    pub names_the_address: bool,
 }
 
 pub fn functions(entries: &[ScSpecEntry]) -> Vec<&ScSpecFunctionV0> {
@@ -158,11 +159,22 @@ pub fn call(
     }
     env.cost_estimate().budget().reset_default();
     let address = Address::from_str(&env, &fixture.address);
-    let arguments = Generator::new(&env, &fixture.entries).arguments(function, changed)?;
+    let generator = Generator::new(&env, &fixture.entries);
+    let arguments = generator.arguments(function, changed)?;
     let values: Vec<Val> = arguments.iter().map(|argument| argument.value).collect();
     let before = state(&env.to_snapshot());
     let outcome = invoke(&env, &address, function, &values);
-    let changed_state = state(&env.to_snapshot()) != before;
+    let after = state(&env.to_snapshot());
+    let changed_state = after != before;
+    let needles = generator.addresses();
+    let names_the_address =
+        after
+            .iter()
+            .filter(|entry| !before.contains(entry))
+            .any(|(key, data)| {
+                let text = format!("{key:?}{data:?}");
+                needles.iter().any(|needle| text.contains(needle))
+            });
     Some(Call {
         function: function.name.to_utf8_string_lossy(),
         arguments: arguments
@@ -171,5 +183,6 @@ pub fn call(
             .collect(),
         outcome,
         changed_state,
+        names_the_address,
     })
 }

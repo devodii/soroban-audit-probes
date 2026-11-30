@@ -140,13 +140,18 @@ fn unauthenticated_write(
         };
         tally.sample(&open);
         note(records, &open.function, |record| {
-            record.without_authorisation = Some(open.outcome.label())
+            record.without_authorisation = Some(match (&open.outcome, open.names_the_address) {
+                (Outcome::Succeeded, false) if open.changed_state => {
+                    "ok, but only state unrelated to its address changed".to_string()
+                }
+                _ => open.outcome.label(),
+            })
         });
         match (&open.outcome, open.changed_state) {
-            (Outcome::Succeeded, true) => tally
+            (Outcome::Succeeded, true) if open.names_the_address => tally
                 .flagged
                 .push((open.function.clone(), vec![call_copy(&item.baseline), open])),
-            (Outcome::Succeeded, false) => {}
+            (Outcome::Succeeded, _) => {}
             _ => tally.clean += 1,
         }
     }
@@ -207,6 +212,7 @@ fn call_copy(call: &Call) -> Call {
         arguments: call.arguments.clone(),
         outcome: call.outcome.clone(),
         changed_state: call.changed_state,
+        names_the_address: call.names_the_address,
     }
 }
 
