@@ -40,17 +40,17 @@ fn main() -> ExitCode {
         load_error: None,
     };
 
-    let probes = match from_wasm(&wasm) {
+    let (probes, functions) = match from_wasm(&wasm) {
         Err(error) => {
             info.load_error = Some(format!("no readable contract spec: {error}"));
-            Vec::new()
+            (Vec::new(), Vec::new())
         }
         Ok(entries) => {
             info.exported_functions = run::functions(&entries).len();
             match run::prepare(&wasm, entries) {
                 Err(error) => {
                     info.load_error = Some(error);
-                    Vec::new()
+                    (Vec::new(), Vec::new())
                 }
                 Ok(fixture) => {
                     info.loaded = true;
@@ -69,6 +69,7 @@ fn main() -> ExitCode {
     };
     let text = serde_json::to_string_pretty(&Report {
         contract: info,
+        functions,
         probes,
     })
     .expect("the report serialises");

@@ -3,7 +3,21 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize)]
 pub struct Report {
     pub contract: ContractInfo,
+    pub functions: Vec<FunctionRecord>,
     pub probes: Vec<ProbeResult>,
+}
+
+#[derive(Serialize)]
+pub struct FunctionRecord {
+    pub name: String,
+    pub exercised: bool,
+    pub baseline: String,
+    pub changed_state: bool,
+    pub acts_for_an_address: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub without_authorisation: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub with_minus_one: Option<String>,
 }
 
 #[derive(Serialize)]

@@ -1,6 +1,6 @@
 use soroban_sdk::xdr::{ScSpecFunctionV0, ScSpecTypeDef};
 
-use crate::report::{CallRecord, ProbeResult, Verdict};
+use crate::report::{CallRecord, FunctionRecord, ProbeResult, Verdict};
 use crate::run::{call, functions, Call, Fixture, Outcome};
 use crate::values::Shape;
 
@@ -123,7 +123,11 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
     }
 }
 
-fn unauthenticated_write(fixture: &Fixture, working: &[Working]) -> ProbeResult {
+fn unauthenticated_write(
+    fixture: &Fixture,
+    working: &[Working],
+    records: &mut [FunctionRecord],
+) -> ProbeResult {
     let mut tally = Tally::new();
     for item in working.iter().filter(|item| {
         item.baseline.changed_state
@@ -135,6 +139,9 @@ fn unauthenticated_write(fixture: &Fixture, working: &[Working]) -> ProbeResult 
             continue;
         };
         tally.sample(&open);
+        note(records, &open.function, |record| {
+            record.without_authorisation = Some(open.outcome.label())
+        });
         match (&open.outcome, open.changed_state) {
             (Outcome::Succeeded, true) => tally
                 .flagged
@@ -148,6 +155,7 @@ fn unauthenticated_write(fixture: &Fixture, working: &[Working]) -> ProbeResult 
 
 fn boundary(
     fixture: &Fixture,
+    records: &mut [FunctionRecord],
     working: &[Working],
     probe: &'static str,
     citations: &[u32],
@@ -169,6 +177,9 @@ fn boundary(
                 continue;
             };
             tally.sample(&changed);
+            note(records, &changed.function, |record| {
+                record.with_minus_one = Some(changed.outcome.label())
+            });
             match (&changed.outcome, changed.changed_state) {
                 (Outcome::Succeeded, true) if item.baseline.changed_state => tally.flagged.push((
                     changed.function.clone(),
@@ -184,6 +195,12 @@ fn boundary(
     settle(probe, citations, tally)
 }
 
+fn note(records: &mut [FunctionRecord], name: &str, change: impl FnOnce(&mut FunctionRecord)) {
+    if let Some(record) = records.iter_mut().find(|record| record.name == name) {
+        change(record);
+    }
+}
+
 fn call_copy(call: &Call) -> Call {
     Call {
         function: call.function.clone(),
@@ -193,15 +210,33 @@ fn call_copy(call: &Call) -> Call {
     }
 }
 
-pub fn run_all(fixture: &Fixture) -> Vec<ProbeResult> {
-    let working: Vec<Working> = functions(&fixture.entries)
+pub fn run_all(fixture: &Fixture) -> (Vec<ProbeResult>, Vec<FunctionRecord>) {
+    let mut records = Vec::new();
+    let mut working = Vec::new();
+    for function in functions(&fixture.entries)
         .into_iter()
         .filter(|function| !function.name.to_utf8_string_lossy().starts_with("__"))
-        .filter_map(|function| {
-            call(fixture, function, true, None).map(|baseline| Working { function, baseline })
-        })
-        .filter(|item| item.baseline.outcome == Outcome::Succeeded)
-        .collect();
+    {
+        let baseline = call(fixture, function, true, None);
+        records.push(FunctionRecord {
+            name: function.name.to_utf8_string_lossy(),
+            exercised: baseline
+                .as_ref()
+                .is_some_and(|call| call.outcome == Outcome::Succeeded),
+            baseline: baseline
+                .as_ref()
+                .map_or("arguments the harness cannot build".to_string(), |call| {
+                    call.outcome.label()
+                }),
+            changed_state: baseline.as_ref().is_some_and(|call| call.changed_state),
+            acts_for_an_address: acts_for_an_address(function),
+            without_authorisation: None,
+            with_minus_one: None,
+        });
+        if let Some(baseline) = baseline.filter(|call| call.outcome == Outcome::Succeeded) {
+            working.push(Working { function, baseline });
+        }
+    }
     let silent = |probe: &'static str, citations: &[u32]| ProbeResult {
         probe,
         outcome: if working.is_empty() {
@@ -219,21 +254,21 @@ pub fn run_all(fixture: &Fixture) -> Vec<ProbeResult> {
         citations: citations.to_vec(),
     };
     if working.is_empty() {
-        return [
+        let none = [
             "unauthenticated-write",
             "negative-amount",
             "zero-or-empty-input",
             "ttl-time-warp",
             "self-interaction",
             "budget-and-bloat",
-        ]
-        .map(|probe| silent(probe, &[]))
-        .into();
+        ];
+        return (none.map(|probe| silent(probe, &[])).into(), records);
     }
-    vec![
-        unauthenticated_write(fixture, &working),
+    let probes = vec![
+        unauthenticated_write(fixture, &working, &mut records),
         boundary(
             fixture,
+            &mut records,
             &working,
             "negative-amount",
             &[159, 634, 749],
@@ -244,5 +279,6 @@ pub fn run_all(fixture: &Fixture) -> Vec<ProbeResult> {
         silent("ttl-time-warp", &[1018, 1071, 553, 729]),
         silent("self-interaction", &[620, 1073, 813, 826]),
         silent("budget-and-bloat", &[51, 208, 544, 545]),
-    ]
+    ];
+    (probes, records)
 }
