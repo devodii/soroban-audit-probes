@@ -23,10 +23,10 @@ Add one step after your contract is built.
 
 ```yaml
 - run: stellar contract build
-- uses: devodii/soroban-audit-probes@v0.1.0
+- uses: devodii/soroban-audit-probes@f887db3ae591b01616db4c502c5ca9b6d06dd969 # v0.1.1
 ```
 
-It finds the built WASM, runs the probes, writes a summary on the run page with the calls that show each flag, and adds an annotation for every flag.
+Pin it to a commit hash like this, so a tag can never be moved under you. It finds the built WASM, runs the probes, writes a summary on the run page with the calls that show each flag, and adds an annotation for every flag.
 
 | Input | Default | What it does |
 |---|---|---|
