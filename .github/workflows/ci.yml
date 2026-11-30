@@ -51,8 +51,10 @@ jobs:
         run: |
           harness/target/debug/probe-runner "$RUNNER_TEMP/rewarder-vulnerable.wasm" > rewarder-vulnerable.json
           jq -e '[.probes[] | select(.probe == "wrong-principal-auth" and .outcome == "flagged" and .confidence == "certain")] | length == 1' rewarder-vulnerable.json
+          jq -e '[.probes[] | select(.probe == "init-twice" and .outcome == "flagged")] | length == 1' rewarder-vulnerable.json
           harness/target/debug/probe-runner "$RUNNER_TEMP/rewarder-fixed.wasm" > rewarder-fixed.json
           jq -e '[.probes[] | select(.probe == "wrong-principal-auth" and .outcome == "clean")] | length == 1' rewarder-fixed.json
+          jq -e '[.probes[] | select(.probe == "init-twice" and .outcome == "clean")] | length == 1' rewarder-fixed.json
       - name: The action fails a build whose contract cannot authenticate anyone
         id: certain
         continue-on-error: true
