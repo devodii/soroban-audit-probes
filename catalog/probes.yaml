@@ -1,0 +1,54 @@
+# One entry per class of audit finding. Rust implements the oracles, this file says which ones run,
+# which portal findings back them, how sure a flag is, and which control contracts prove it works.
+- id: unauthenticated-write
+  oracle: unauthenticated_write
+  enabled: true
+  confidence: certain_without_auth
+  cites: [308, 505, 804, 735]
+  first_step: normal call
+  change: same call with no authorisation
+  controls: { vulnerable: vault-vulnerable, fixed: vault-fixed }
+- id: wrong-principal-auth
+  oracle: wrong_principal
+  enabled: true
+  confidence: certain
+  cites: [305]
+  first_step: normal call
+  change: same call signed only by a stranger with no role
+  controls: { vulnerable: rewarder-vulnerable, fixed: rewarder-fixed }
+- id: init-twice
+  oracle: init_twice
+  enabled: true
+  confidence: certain
+  cites: [73, 74, 309]
+  first_step: initialised again by a stranger
+  change: initialised again by a stranger
+  controls: { vulnerable: rewarder-vulnerable, fixed: rewarder-fixed }
+- id: negative-amount
+  oracle: boundary_negative
+  enabled: true
+  confidence: candidate
+  cites: [159, 634, 749]
+  first_step: normal call
+  change: same call with -1
+  controls: { vulnerable: vault-vulnerable, fixed: vault-fixed }
+- id: zero-or-empty-input
+  oracle: none
+  enabled: false
+  confidence: candidate
+  cites: [207, 511]
+- id: ttl-time-warp
+  oracle: none
+  enabled: false
+  confidence: candidate
+  cites: [1018, 1071, 553, 729]
+- id: self-interaction
+  oracle: none
+  enabled: false
+  confidence: candidate
+  cites: [620, 1073, 813, 826]
+- id: budget-and-bloat
+  oracle: none
+  enabled: false
+  confidence: candidate
+  cites: [51, 208, 544, 545]

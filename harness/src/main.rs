@@ -1,3 +1,4 @@
+mod catalog;
 mod decompiled;
 mod probes;
 mod report;
@@ -35,6 +36,13 @@ fn calls_auth_function(wasm: &[u8]) -> bool {
 }
 
 fn main() -> ExitCode {
+    if env::args().nth(1).as_deref() == Some("--catalog") {
+        println!(
+            "{}",
+            serde_json::to_string(&catalog::entries()).expect("the catalog serialises")
+        );
+        return ExitCode::SUCCESS;
+    }
     let Some(path) = env::args().nth(1) else {
         eprintln!("usage: probe-runner <contract.wasm> [--origin <json>] [--out <file>]");
         return ExitCode::from(2);

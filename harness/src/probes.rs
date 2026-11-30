@@ -1,5 +1,6 @@
 use soroban_sdk::xdr::{ScSpecFunctionV0, ScSpecTypeDef};
 
+use crate::catalog::{entries, Entry};
 use crate::report::{CallRecord, FunctionRecord, ProbeResult, Verdict};
 use crate::run::{call, call_as_role, call_as_stranger, functions, Call, Fixture, Outcome};
 use crate::values::Shape;
@@ -71,14 +72,9 @@ impl Tally {
     }
 }
 
-fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
-    let change = match probe {
-        "unauthenticated-write" => "same call with no authorisation",
-        "negative-amount" => "same call with -1",
-        "wrong-principal-auth" => "same call signed only by a stranger with no role",
-        "init-twice" => "initialised again by a stranger",
-        _ => "same call with the input changed",
-    };
+fn settle(entry: &Entry, tally: Tally) -> ProbeResult {
+    let (probe, citations) = (entry.id(), entry.cites.as_slice());
+    let (first, change) = (entry.first_step(), entry.change());
     let Tally {
         flagged,
         samples,
@@ -97,16 +93,10 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
             flagged
                 .iter()
                 .flat_map(|(_, calls)| {
-                    calls.iter().enumerate().map(|(index, call)| {
-                        record(
-                            call,
-                            if index == 0 && probe != "init-twice" {
-                                "normal call"
-                            } else {
-                                change
-                            },
-                        )
-                    })
+                    calls
+                        .iter()
+                        .enumerate()
+                        .map(|(index, call)| record(call, if index == 0 { first } else { change }))
                 })
                 .collect(),
         )
@@ -149,7 +139,7 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
     }
 }
 
-fn init_twice(fixture: &Fixture) -> ProbeResult {
+fn init_twice(entry: &Entry, fixture: &Fixture) -> ProbeResult {
     let mut tally = Tally::new();
     for function in functions(&fixture.entries)
         .into_iter()
@@ -168,10 +158,10 @@ fn init_twice(fixture: &Fixture) -> ProbeResult {
             _ => tally.clean += 1,
         }
     }
-    settle("init-twice", &[73, 74, 309], tally)
+    settle(entry, tally)
 }
 
-fn wrong_principal(working: &[Working], fixture: &Fixture) -> ProbeResult {
+fn wrong_principal(entry: &Entry, working: &[Working], fixture: &Fixture) -> ProbeResult {
     let mut tally = Tally::new();
     for item in working.iter().filter(|item| {
         acts_for_an_address(item.function) && !is_initialiser(&item.baseline.function)
@@ -190,10 +180,11 @@ fn wrong_principal(working: &[Working], fixture: &Fixture) -> ProbeResult {
             _ => tally.clean += 1,
         }
     }
-    settle("wrong-principal-auth", &[305], tally)
+    settle(entry, tally)
 }
 
 fn unauthenticated_write(
+    entry: &Entry,
     fixture: &Fixture,
     working: &[Working],
     records: &mut [FunctionRecord],
@@ -225,15 +216,14 @@ fn unauthenticated_write(
             _ => tally.clean += 1,
         }
     }
-    settle("unauthenticated-write", &[305, 308, 505, 804, 735], tally)
+    settle(entry, tally)
 }
 
 fn boundary(
+    entry: &Entry,
     fixture: &Fixture,
     records: &mut [FunctionRecord],
     working: &[Working],
-    probe: &'static str,
-    citations: &[u32],
     shape: Shape,
     wanted: fn(&ScSpecTypeDef) -> bool,
 ) -> ProbeResult {
@@ -267,7 +257,7 @@ fn boundary(
             }
         }
     }
-    settle(probe, citations, tally)
+    settle(entry, tally)
 }
 
 fn note(records: &mut [FunctionRecord], name: &str, change: impl FnOnce(&mut FunctionRecord)) {
@@ -337,8 +327,9 @@ pub fn run_all(
             working.push(Working { function, baseline });
         }
     }
-    let silent = |probe: &'static str, citations: &[u32]| ProbeResult {
-        probe,
+    let catalog = entries();
+    let silent = |entry: &Entry| ProbeResult {
+        probe: entry.id(),
         outcome: if working.is_empty() {
             Verdict::Inconclusive
         } else {
@@ -351,49 +342,36 @@ pub fn run_all(
         },
         function: None,
         calls: Vec::new(),
-        citations: citations.to_vec(),
+        citations: entry.cites.clone(),
         confidence: None,
     };
     if working.is_empty() {
-        let none = [
-            "unauthenticated-write",
-            "wrong-principal-auth",
-            "init-twice",
-            "negative-amount",
-            "zero-or-empty-input",
-            "ttl-time-warp",
-            "self-interaction",
-            "budget-and-bloat",
-        ];
-        return (none.map(|probe| silent(probe, &[])).into(), records);
+        return (catalog.iter().map(silent).collect(), records);
     }
-    let probes = vec![
-        unauthenticated_write(fixture, &working, &mut records),
-        wrong_principal(&working, fixture),
-        init_twice(fixture),
-        boundary(
-            fixture,
-            &mut records,
-            &working,
-            "negative-amount",
-            &[159, 634, 749],
-            Shape::Negative,
-            is_signed,
-        ),
-        silent("zero-or-empty-input", &[207, 511]),
-        silent("ttl-time-warp", &[1018, 1071, 553, 729]),
-        silent("self-interaction", &[620, 1073, 813, 826]),
-        silent("budget-and-bloat", &[51, 208, 544, 545]),
-    ];
-    let mut probes = probes;
-    for probe in probes
-        .iter_mut()
-        .filter(|probe| probe.outcome == Verdict::Flagged)
-    {
-        let certain = probe.probe == "wrong-principal-auth"
-            || probe.probe == "init-twice"
-            || (probe.probe == "unauthenticated-write" && !calls_auth_function);
-        probe.confidence = Some(if certain { "certain" } else { "candidate" });
+    let mut probes = Vec::new();
+    for entry in &catalog {
+        let mut result = match (entry.enabled, entry.oracle.as_str()) {
+            (true, "unauthenticated_write") => {
+                unauthenticated_write(entry, fixture, &working, &mut records)
+            }
+            (true, "wrong_principal") => wrong_principal(entry, &working, fixture),
+            (true, "init_twice") => init_twice(entry, fixture),
+            (true, "boundary_negative") => boundary(
+                entry,
+                fixture,
+                &mut records,
+                &working,
+                Shape::Negative,
+                is_signed,
+            ),
+            _ => silent(entry),
+        };
+        if result.outcome == Verdict::Flagged {
+            let certain = entry.confidence == "certain"
+                || (entry.confidence == "certain_without_auth" && !calls_auth_function);
+            result.confidence = Some(if certain { "certain" } else { "candidate" });
+        }
+        probes.push(result);
     }
     (probes, records)
 }
