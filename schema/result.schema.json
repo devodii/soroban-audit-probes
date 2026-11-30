@@ -69,6 +69,10 @@
         },
         "load_error": {
           "type": "string"
+        },
+        "calls_auth_function": {
+          "type": "boolean",
+          "description": "The WASM imports a host authorisation function. Without it the contract cannot tell callers apart."
         }
       }
     },
@@ -149,6 +153,13 @@
             "items": {
               "type": "integer"
             }
+          },
+          "confidence": {
+            "enum": [
+              "certain",
+              "candidate"
+            ],
+            "description": "Present on a flagged probe. Certain means the contract cannot authenticate anyone."
           }
         }
       }

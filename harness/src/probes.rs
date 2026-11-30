@@ -120,6 +120,7 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
         function,
         calls,
         citations: citations.to_vec(),
+        confidence: None,
     }
 }
 
@@ -216,7 +217,10 @@ fn call_copy(call: &Call) -> Call {
     }
 }
 
-pub fn run_all(fixture: &Fixture) -> (Vec<ProbeResult>, Vec<FunctionRecord>) {
+pub fn run_all(
+    fixture: &Fixture,
+    calls_auth_function: bool,
+) -> (Vec<ProbeResult>, Vec<FunctionRecord>) {
     let mut records = Vec::new();
     let mut working = Vec::new();
     for function in functions(&fixture.entries)
@@ -258,6 +262,7 @@ pub fn run_all(fixture: &Fixture) -> (Vec<ProbeResult>, Vec<FunctionRecord>) {
         function: None,
         calls: Vec::new(),
         citations: citations.to_vec(),
+        confidence: None,
     };
     if working.is_empty() {
         let none = [
@@ -286,5 +291,13 @@ pub fn run_all(fixture: &Fixture) -> (Vec<ProbeResult>, Vec<FunctionRecord>) {
         silent("self-interaction", &[620, 1073, 813, 826]),
         silent("budget-and-bloat", &[51, 208, 544, 545]),
     ];
+    let mut probes = probes;
+    for probe in probes
+        .iter_mut()
+        .filter(|probe| probe.outcome == Verdict::Flagged)
+    {
+        let certain = probe.probe == "unauthenticated-write" && !calls_auth_function;
+        probe.confidence = Some(if certain { "certain" } else { "candidate" });
+    }
     (probes, records)
 }

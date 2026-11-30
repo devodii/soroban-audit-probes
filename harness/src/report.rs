@@ -26,6 +26,7 @@ pub struct ContractInfo {
     pub origin: Origin,
     pub wasm_bytes: usize,
     pub exported_functions: usize,
+    pub calls_auth_function: bool,
     pub setup: Vec<SetupRecord>,
     pub loaded: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -73,6 +74,8 @@ pub struct ProbeResult {
     pub function: Option<String>,
     pub calls: Vec<CallRecord>,
     pub citations: Vec<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<&'static str>,
 }
 
 #[derive(Serialize)]

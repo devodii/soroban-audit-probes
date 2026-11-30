@@ -7,6 +7,7 @@ use std::{env, fs, process::ExitCode};
 
 use sha2::{Digest, Sha256};
 use soroban_spec::read::from_wasm;
+use wasmparser::{Parser, Payload};
 
 use report::{ContractInfo, Origin, Report, SetupRecord};
 
@@ -16,6 +17,19 @@ fn option(name: &str) -> Option<String> {
         .iter()
         .position(|argument| argument == name)
         .and_then(|at| arguments.get(at + 1).cloned())
+}
+
+fn calls_auth_function(wasm: &[u8]) -> bool {
+    Parser::new(0)
+        .parse_all(wasm)
+        .filter_map(Result::ok)
+        .any(|payload| match payload {
+            Payload::ImportSection(imports) => imports
+                .into_iter()
+                .filter_map(Result::ok)
+                .any(|import| import.module == "a" && matches!(import.name, "0" | "1")),
+            _ => false,
+        })
 }
 
 fn main() -> ExitCode {
@@ -35,6 +49,7 @@ fn main() -> ExitCode {
         origin,
         wasm_bytes: wasm.len(),
         exported_functions: 0,
+        calls_auth_function: calls_auth_function(&wasm),
         setup: Vec::new(),
         loaded: false,
         load_error: None,
@@ -62,7 +77,7 @@ fn main() -> ExitCode {
                             result: outcome.label(),
                         })
                         .collect();
-                    probes::run_all(&fixture)
+                    probes::run_all(&fixture, info.calls_auth_function)
                 }
             }
         }
