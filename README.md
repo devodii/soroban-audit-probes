@@ -4,7 +4,7 @@ Attack probes built from real Soroban audit findings, run against compiled contr
 
 Status: early. The probes and the playground are under construction, and nothing here claims a result yet.
 
-The findings come from the [Stellar Security Portal](https://stellarsecurityportal.com) by Inferara. The look of the playground follows the portal's design system, which `design/sync.mjs` copies from their repository at a pinned commit.
+The findings come from the [Stellar Security Portal](https://stellarsecurityportal.com) by Inferara. The look of the playground follows the portal's design system. The tokens and logo are copied from their repository, and `design/SOURCE.json` records the commit they came from.
 
 ## Licence
 
