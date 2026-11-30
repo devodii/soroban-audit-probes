@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inspect a flagged contract</title>
+    <link rel="icon" href="logo.png" />
+    <link rel="stylesheet" href="main.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="./"><img src="logo.png" alt="" width="28" height="28" /><span>Soroban audit probes</span></a>
+    </header>
+    <main>
+      <section>
+        <h1 id="title">Inspect the flagged contract</h1>
+        <p id="status" class="note" role="status">Reading the contract from the link.</p>
+        <div id="result" hidden>
+          <p class="note">Decompiled by Inferara soroban-ret through the Stellar Security Portal Dev Tools API. This is a reconstruction of the compiled WASM, not the original source. The WASM goes to Inferara only when you open this page.</p>
+          <h2>Functions</h2>
+          <ul id="functions"></ul>
+          <h2>Decompiled source</h2>
+          <pre id="source"></pre>
+          <p><a href="https://stellarsecurityportal.com/dev-tools" rel="noopener">Open the full Dev Tools at the Stellar Security Portal</a></p>
+        </div>
+      </section>
+    </main>
+    <script src="js/inspect.js" defer></script>
+  </body>
+</html>
