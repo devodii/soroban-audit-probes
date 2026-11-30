@@ -19,9 +19,7 @@ for file in "${files[@]}"; do
   report=$("$PROBE_RUNNER" "$file" --origin "$origin")
   inspect=""
   if [ "$(wc -c < "$file")" -le 60000 ] && [ "$(jq '[.probes[] | select(.outcome == "flagged")] | length' <<< "$report")" -gt 0 ]; then
-    owner="${ACTION_REPOSITORY%%/*}"
-    names=$(jq -r '[.decompiled[].function] | join(",")' <<< "$report")
-    inspect="https://${owner}.github.io/${ACTION_REPOSITORY#*/}/inspect.html#fn=${names}&w=$(base64 < "$file" | tr -d '\n' | tr '+/' '-_' | tr -d '=')"
+    inspect="https://stellarsecurityportal.com/dev-tools#wasm=$(base64 < "$file" | tr -d '\n' | tr '+/' '-_' | tr -d '=')"
   fi
   jq -r --arg file "$(basename "$file")" --arg inspect "$inspect" -f "$here/summary.jq" <<< "$report" >> "$GITHUB_STEP_SUMMARY"
   jq -r -f "$here/trace.jq" <<< "$report"

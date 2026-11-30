@@ -35,5 +35,4 @@ runs:
       env:
         WASM: ${{ inputs.wasm }}
         FAIL_ON: ${{ inputs.fail-on }}
-        ACTION_REPOSITORY: ${{ github.action_repository }}
       run: bash "$GITHUB_ACTION_PATH/action/run.sh"
