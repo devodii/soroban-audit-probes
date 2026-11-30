@@ -100,7 +100,7 @@ fn invoke(env: &Env, address: &Address, function: &ScSpecFunctionV0, values: &[V
 pub fn prepare(wasm: &[u8], entries: Vec<ScSpecEntry>) -> Result<Fixture, String> {
     let env = Env::default();
     env.mock_all_auths();
-    env.cost_estimate().budget().reset_unlimited();
+    env.cost_estimate().budget().reset_default();
     let generator = Generator::new(&env, &entries);
     let constructor = functions(&entries)
         .into_iter()
@@ -156,7 +156,7 @@ pub fn call(
     if authorised {
         env.mock_all_auths();
     }
-    env.cost_estimate().budget().reset_unlimited();
+    env.cost_estimate().budget().reset_default();
     let address = Address::from_str(&env, &fixture.address);
     let arguments = Generator::new(&env, &fixture.entries).arguments(function, changed)?;
     let values: Vec<Val> = arguments.iter().map(|argument| argument.value).collect();
