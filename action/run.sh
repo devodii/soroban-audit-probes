@@ -18,12 +18,14 @@ for file in "${files[@]}"; do
   origin=$(jq -nc --arg repo "$GITHUB_REPOSITORY" --arg commit "$GITHUB_SHA" '{kind: "repo-build", repo: $repo, commit: $commit}')
   report=$("$PROBE_RUNNER" "$file" --origin "$origin")
   jq -r --arg file "$(basename "$file")" -f "$here/summary.jq" <<< "$report" >> "$GITHUB_STEP_SUMMARY"
+  jq -r -f "$here/trace.jq" <<< "$report"
+  jq -r -f "$here/decompiled.jq" <<< "$report"
   jq -r -f "$here/annotations.jq" <<< "$report"
   certain=$((certain + $(jq '[.probes[] | select(.confidence == "certain")] | length' <<< "$report")))
   flagged=$((flagged + $(jq '[.probes[] | select(.outcome == "flagged")] | length' <<< "$report")))
 done
 
-echo "$flagged probes flagged something, $certain of them certain."
+echo "$flagged probes flagged something, $certain of them certain. The calls and decompiled code are in the groups above, and the full table is on the run Summary page."
 case "$FAIL_ON" in
   certain) [ "$certain" -eq 0 ] ;;
   flagged) [ "$flagged" -eq 0 ] ;;
