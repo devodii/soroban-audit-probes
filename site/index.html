@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Soroban audit probes</title>
+    <meta name="description" content="Attack probes built from real Soroban audit findings, run against compiled contract WASM." />
+    <link rel="icon" href="logo.png" />
+    <link rel="stylesheet" href="main.css" />
+  </head>
+  <body>
+    <a class="skip" href="#probes">Skip to the probes</a>
+    <header class="bar">
+      <a class="brand" href="./"><img src="logo.png" alt="" width="28" height="28" /><span>Soroban audit probes</span></a>
+      <nav aria-label="Sections">
+        <a href="#survey">Survey</a>
+        <a href="#probes">Probes</a>
+        <a href="#controls">Controls</a>
+      </nav>
+      <button id="theme" class="icon" type="button" aria-label="Switch between dark and light"></button>
+    </header>
+    <main>
+      <section class="hero">
+        <h1>What would a real attacker try on your contract?</h1>
+        <p>
+          Each probe is an attack taken from a finding that an auditor reported in the
+          <a href="https://stellarsecurityportal.com">Stellar Security Portal</a>. It runs against the compiled
+          WASM inside the Soroban test environment, so it does not care how the Rust was written.
+        </p>
+        <p class="note">Early work. A probe only reports what it could test, and never says a contract is safe.</p>
+      </section>
+      <section id="survey" aria-labelledby="survey-title"><h2 id="survey-title">Survey</h2><div data-slot="survey"></div></section>
+      <section id="probes" aria-labelledby="probes-title"><h2 id="probes-title">Probes</h2><div class="grid" data-slot="probes"></div></section>
+      <section id="controls" aria-labelledby="controls-title">
+        <h2 id="controls-title">Controls</h2>
+        <p>One small vault contract, built twice from the same source: once with three bugs found in real audits, once with the fixes. The probes have to flag the first and stay quiet on the second.</p>
+        <div class="split" data-slot="controls"></div>
+      </section>
+    </main>
+    <footer>
+      <p>
+        Findings and the look of this page come from the <a href="https://stellarsecurityportal.com">Stellar Security Portal</a> by Inferara, Apache-2.0.
+        Source: <a href="https://github.com/devodii/soroban-audit-probes">devodii/soroban-audit-probes</a>.
+      </p>
+    </footer>
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

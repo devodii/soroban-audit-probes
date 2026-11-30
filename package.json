@@ -1,0 +1,13 @@
+{
+  "name": "soroban-audit-probes-site",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "rm -rf dist && mkdir -p dist/fonts && sass --no-source-map site/scss/main.scss dist/main.css && cp site/index.html dist/ && cp -r site/js site/data dist/ && cp design/assets/logo.png dist/ && cp node_modules/@fontsource/roboto/files/roboto-latin-400-normal.woff2 node_modules/@fontsource/roboto/files/roboto-latin-500-normal.woff2 node_modules/@fontsource/rubik/files/rubik-latin-500-normal.woff2 node_modules/@fontsource/rubik/files/rubik-latin-700-normal.woff2 dist/fonts/"
+  },
+  "devDependencies": {
+    "@fontsource/roboto": "5.2.10",
+    "@fontsource/rubik": "5.2.8",
+    "sass": "1.89.2"
+  }
+}
