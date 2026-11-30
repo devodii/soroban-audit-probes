@@ -1,0 +1,261 @@
+{
+ "intro": "Contract IDs were collected from public Soroban repositories, fetched from both networks, and run through the probes. The network a repository claims is often wrong, so each ID was looked up on mainnet and testnet. A flag marks a candidate for a human to check, not a confirmed vulnerability, and the share of each contract that was tested is shown because a probe can only report on the functions it could run. Per-contract results are not published.",
+ "tables": [
+  {
+   "title": "Where the contract IDs found in public repositories really are",
+   "columns": [
+    "Network the repository says",
+    "IDs",
+    "Really on mainnet",
+    "Really on testnet",
+    "On neither"
+   ],
+   "rows": [
+    [
+     "mainnet",
+     1729,
+     "579 (33%)",
+     "1078 (62%)",
+     "72 (4%)"
+    ],
+    [
+     "testnet",
+     7808,
+     "135 (2%)",
+     "7104 (91%)",
+     "569 (7%)"
+    ],
+    [
+     "unknown",
+     4640,
+     "878 (19%)",
+     "3202 (69%)",
+     "560 (12%)"
+    ],
+    [
+     "all",
+     14177,
+     "1592 (11%)",
+     "11384 (80%)",
+     "1201 (8%)"
+    ]
+   ]
+  },
+  {
+   "title": "What could be loaded and tested",
+   "columns": [
+    "",
+    "Contracts",
+    "Distinct WASM"
+   ],
+   "rows": [
+    [
+     "Loaded and tested on mainnet",
+     1212,
+     713
+    ],
+    [
+     "Loaded and tested on testnet",
+     10128,
+     8497
+    ],
+    [
+     "Built-in asset contracts (no WASM to test)",
+     758,
+     0
+    ],
+    [
+     "Not on either network",
+     1201,
+     0
+    ],
+    [
+     "Found but could not be deployed in the test environment",
+     877,
+     570
+    ]
+   ]
+  },
+  {
+   "title": "How much of each contract the probes could actually exercise",
+   "columns": [
+    "Network",
+    "Contracts",
+    "Functions",
+    "Exercised",
+    "Share of all functions",
+    "Median per contract"
+   ],
+   "rows": [
+    [
+     "mainnet",
+     1212,
+     38399,
+     12685,
+     "33%",
+     "33%"
+    ],
+    [
+     "testnet",
+     10127,
+     113239,
+     51356,
+     "45%",
+     "48%"
+    ]
+   ]
+  },
+  {
+   "title": "What the probes flagged (candidates only, see the note above)",
+   "columns": [
+    "Probe and network",
+    "Contracts",
+    "Flagged",
+    "Clean",
+    "Inconclusive",
+    "Not applicable"
+   ],
+   "rows": [
+    [
+     "unauthenticated-write, mainnet",
+     1212,
+     40,
+     612,
+     70,
+     490
+    ],
+    [
+     "unauthenticated-write, testnet",
+     10128,
+     351,
+     4712,
+     829,
+     4236
+    ],
+    [
+     "negative-amount, mainnet",
+     1212,
+     59,
+     170,
+     216,
+     767
+    ],
+    [
+     "negative-amount, testnet",
+     10128,
+     943,
+     1212,
+     1315,
+     6658
+    ]
+   ]
+  },
+  {
+   "title": "Calibration on audited code",
+   "columns": [
+    "",
+    "Count"
+   ],
+   "rows": [
+    [
+     "Audited commits from the portal reports",
+     116
+    ],
+    [
+     "Commits that built",
+     99
+    ],
+    [
+     "WASM files built",
+     366
+    ],
+    [
+     "WASM loaded in the test environment",
+     280
+    ],
+    [
+     "Functions in them",
+     6060
+    ],
+    [
+     "Functions the probes could exercise",
+     "1886 (31%)"
+    ]
+   ]
+  },
+  {
+   "title": "What the probes found",
+   "columns": [
+    "",
+    "Contracts",
+    "Distinct WASM",
+    "Public repos that reference them"
+   ],
+   "rows": [
+    [
+     "Unauthenticated write, flagged, mainnet",
+     40,
+     17,
+     14
+    ],
+    [
+     "Unauthenticated write, flagged, testnet",
+     351,
+     297,
+     319
+    ],
+    [
+     "Unauthenticated write, flagged, both",
+     391,
+     314,
+     329
+    ],
+    [
+     "  of which the contract never calls any auth function, mainnet",
+     2,
+     2,
+     2
+    ],
+    [
+     "  of which the contract never calls any auth function, testnet",
+     126,
+     121,
+     142
+    ],
+    [
+     "  of which the contract never calls any auth function, both",
+     128,
+     123,
+     144
+    ],
+    [
+     "Negative amount, flagged, both (not validated)",
+     1002,
+     871,
+     787
+    ]
+   ]
+  },
+  {
+   "title": "Did the probes find the bugs auditors found?",
+   "columns": [
+    "",
+    "Count"
+   ],
+   "rows": [
+    [
+     "Audit findings that name a function present in a built contract",
+     8
+    ],
+    [
+     "  of which the probes could exercise that function",
+     1
+    ],
+    [
+     "  of which the probes flagged",
+     0
+    ]
+   ]
+  }
+ ]
+}
