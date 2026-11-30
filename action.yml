@@ -1,0 +1,38 @@
+name: Soroban audit probes
+description: Attack probes built from real Soroban audit findings, run against your compiled contract WASM.
+author: devodii
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  wasm:
+    description: Path or glob of the compiled contract WASM, separated by spaces for several. The default is where stellar contract build puts it.
+    default: target/wasm32v1-none/release/*.wasm
+  fail-on:
+    description: certain, flagged or never. With certain the build fails only when a flagged write is on a contract that cannot authenticate anyone.
+    default: certain
+  version:
+    description: Release of the probe runner to download, for example v0.1.0, or latest.
+    default: latest
+  runner:
+    description: Path to a probe runner you built yourself. This skips the download.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Get the probe runner
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ inputs.version }}
+        RUNNER: ${{ inputs.runner }}
+        ACTION_REPOSITORY: ${{ github.action_repository }}
+      run: bash "$GITHUB_ACTION_PATH/action/fetch-runner.sh"
+    - name: Run the probes
+      shell: bash
+      env:
+        WASM: ${{ inputs.wasm }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: bash "$GITHUB_ACTION_PATH/action/run.sh"
