@@ -25,36 +25,16 @@ jobs:
       - name: Build the probe runner
         working-directory: harness
         run: cargo build --locked
-      - name: Build the control contract with its bugs and with the fixes
-        working-directory: controls/vault
+      - name: Build every control with its bugs and with the fixes
         run: |
-          stellar contract build
-          cp target/wasm32v1-none/release/vault.wasm "$RUNNER_TEMP/vulnerable.wasm"
-          stellar contract build --features fixed
-          cp target/wasm32v1-none/release/vault.wasm "$RUNNER_TEMP/fixed.wasm"
-      - name: The probes flag the control that has the bugs
-        run: |
-          harness/target/debug/probe-runner "$RUNNER_TEMP/vulnerable.wasm" > vulnerable.json
-          jq -e '[.probes[] | select(.outcome == "flagged") | .probe] | contains(["unauthenticated-write", "negative-amount"])' vulnerable.json
-      - name: The probes stay quiet on the control that has the fixes
-        run: |
-          harness/target/debug/probe-runner "$RUNNER_TEMP/fixed.wasm" > fixed.json
-          jq -e '[.probes[] | select(.outcome == "flagged")] | length == 0' fixed.json
-      - name: Build the finding 305 control with its bug and with the fix
-        working-directory: controls/rewarder
-        run: |
-          stellar contract build
-          cp target/wasm32v1-none/release/rewarder.wasm "$RUNNER_TEMP/rewarder-vulnerable.wasm"
-          stellar contract build --features fixed
-          cp target/wasm32v1-none/release/rewarder.wasm "$RUNNER_TEMP/rewarder-fixed.wasm"
-      - name: The probes catch a stranger upgrading the contract and clear the fix
-        run: |
-          harness/target/debug/probe-runner "$RUNNER_TEMP/rewarder-vulnerable.wasm" > rewarder-vulnerable.json
-          jq -e '[.probes[] | select(.probe == "wrong-principal-auth" and .outcome == "flagged" and .confidence == "certain")] | length == 1' rewarder-vulnerable.json
-          jq -e '[.probes[] | select(.probe == "init-twice" and .outcome == "flagged")] | length == 1' rewarder-vulnerable.json
-          harness/target/debug/probe-runner "$RUNNER_TEMP/rewarder-fixed.wasm" > rewarder-fixed.json
-          jq -e '[.probes[] | select(.probe == "wrong-principal-auth" and .outcome == "clean")] | length == 1' rewarder-fixed.json
-          jq -e '[.probes[] | select(.probe == "init-twice" and .outcome == "clean")] | length == 1' rewarder-fixed.json
+          mkdir -p "$RUNNER_TEMP/controls"
+          for control in vault rewarder; do
+            (cd "controls/$control" && stellar contract build && cp "target/wasm32v1-none/release/$control.wasm" "$RUNNER_TEMP/controls/$control-vulnerable.wasm" && stellar contract build --features fixed && cp "target/wasm32v1-none/release/$control.wasm" "$RUNNER_TEMP/controls/$control-fixed.wasm")
+          done
+          cp "$RUNNER_TEMP/controls/vault-vulnerable.wasm" "$RUNNER_TEMP/vulnerable.wasm"
+          cp "$RUNNER_TEMP/controls/vault-fixed.wasm" "$RUNNER_TEMP/fixed.wasm"
+      - name: Every enabled probe flags its vulnerable control and clears its fixed one
+        run: bash scripts/gate.sh harness/target/debug/probe-runner "$RUNNER_TEMP/controls"
       - name: The action fails a build whose contract cannot authenticate anyone
         id: certain
         continue-on-error: true
