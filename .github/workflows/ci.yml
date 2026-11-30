@@ -40,3 +40,19 @@ jobs:
         run: |
           harness/target/debug/probe-runner "$RUNNER_TEMP/fixed.wasm" > fixed.json
           jq -e '[.probes[] | select(.outcome == "flagged")] | length == 0' fixed.json
+      - name: The action fails a build whose contract cannot authenticate anyone
+        id: certain
+        continue-on-error: true
+        uses: ./
+        with:
+          wasm: ${{ runner.temp }}/vulnerable.wasm
+          runner: harness/target/debug/probe-runner
+      - name: The action did fail that build
+        env:
+          OUTCOME: ${{ steps.certain.outcome }}
+        run: test "$OUTCOME" = failure
+      - name: The action passes the contract that has the fixes
+        uses: ./
+        with:
+          wasm: ${{ runner.temp }}/fixed.wasm
+          runner: harness/target/debug/probe-runner
