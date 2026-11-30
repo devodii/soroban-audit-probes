@@ -76,6 +76,7 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
         "unauthenticated-write" => "same call with no authorisation",
         "negative-amount" => "same call with -1",
         "wrong-principal-auth" => "same call signed only by a stranger with no role",
+        "init-twice" => "initialised again by a stranger",
         _ => "same call with the input changed",
     };
     let Tally {
@@ -97,7 +98,14 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
                 .iter()
                 .flat_map(|(_, calls)| {
                     calls.iter().enumerate().map(|(index, call)| {
-                        record(call, if index == 0 { "normal call" } else { change })
+                        record(
+                            call,
+                            if index == 0 && probe != "init-twice" {
+                                "normal call"
+                            } else {
+                                change
+                            },
+                        )
                     })
                 })
                 .collect(),
@@ -139,6 +147,28 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
         citations: citations.to_vec(),
         confidence: None,
     }
+}
+
+fn init_twice(fixture: &Fixture) -> ProbeResult {
+    let mut tally = Tally::new();
+    for function in functions(&fixture.entries)
+        .into_iter()
+        .filter(|function| is_initialiser(&function.name.to_utf8_string_lossy()))
+    {
+        tally.tried += 1;
+        let Some(stranger) = call_as_stranger(fixture, function) else {
+            continue;
+        };
+        tally.sample(&stranger);
+        match (&stranger.outcome, stranger.existing_changed) {
+            (Outcome::Succeeded, true) => tally
+                .flagged
+                .push((stranger.function.clone(), vec![stranger])),
+            (Outcome::Succeeded, false) => {}
+            _ => tally.clean += 1,
+        }
+    }
+    settle("init-twice", &[73, 74, 309], tally)
 }
 
 fn wrong_principal(working: &[Working], fixture: &Fixture) -> ProbeResult {
@@ -254,6 +284,7 @@ fn call_copy(call: &Call) -> Call {
         changed_state: call.changed_state,
         names_the_address: call.names_the_address,
         executable_changed: call.executable_changed,
+        existing_changed: call.existing_changed,
     }
 }
 
@@ -327,6 +358,7 @@ pub fn run_all(
         let none = [
             "unauthenticated-write",
             "wrong-principal-auth",
+            "init-twice",
             "negative-amount",
             "zero-or-empty-input",
             "ttl-time-warp",
@@ -338,6 +370,7 @@ pub fn run_all(
     let probes = vec![
         unauthenticated_write(fixture, &working, &mut records),
         wrong_principal(&working, fixture),
+        init_twice(fixture),
         boundary(
             fixture,
             &mut records,
@@ -358,6 +391,7 @@ pub fn run_all(
         .filter(|probe| probe.outcome == Verdict::Flagged)
     {
         let certain = probe.probe == "wrong-principal-auth"
+            || probe.probe == "init-twice"
             || (probe.probe == "unauthenticated-write" && !calls_auth_function);
         probe.confidence = Some(if certain { "certain" } else { "candidate" });
     }

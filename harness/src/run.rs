@@ -53,6 +53,7 @@ pub struct Call {
     pub changed_state: bool,
     pub names_the_address: bool,
     pub executable_changed: bool,
+    pub existing_changed: bool,
 }
 
 pub fn functions(entries: &[ScSpecEntry]) -> Vec<&ScSpecFunctionV0> {
@@ -359,6 +360,12 @@ fn call_with(
     let outcome = invoke(&env, &address, function, &values);
     let after = state(&env.to_snapshot());
     let changed_state = after != before;
+    let existing_changed = before.iter().any(|(key, value)| {
+        after
+            .iter()
+            .find(|(other, _)| other == key)
+            .is_some_and(|(_, now)| now != value)
+    });
     let executable_changed = executable(&before, &target) != executable(&after, &target);
     let needles = generator.addresses();
     let names_the_address =
@@ -379,5 +386,6 @@ fn call_with(
         changed_state,
         names_the_address,
         executable_changed,
+        existing_changed,
     })
 }
