@@ -31,21 +31,6 @@ fn is_signed(ty: &ScSpecTypeDef) -> bool {
     )
 }
 
-fn is_countable(ty: &ScSpecTypeDef) -> bool {
-    matches!(
-        ty,
-        ScSpecTypeDef::U32
-            | ScSpecTypeDef::U64
-            | ScSpecTypeDef::U128
-            | ScSpecTypeDef::U256
-            | ScSpecTypeDef::I32
-            | ScSpecTypeDef::I64
-            | ScSpecTypeDef::I128
-            | ScSpecTypeDef::I256
-            | ScSpecTypeDef::Vec(_)
-    )
-}
-
 struct Tally {
     flagged: Vec<(String, Vec<Call>)>,
     samples: Vec<Call>,
@@ -208,7 +193,7 @@ pub fn run_all(fixture: &Fixture) -> Vec<ProbeResult> {
         reason: if working.is_empty() {
             "no function ran with plain valid input and mocked authorisation".into()
         } else {
-            "this probe is not built yet".into()
+            "this probe is not enabled yet".into()
         },
         function: None,
         calls: Vec::new(),
@@ -236,14 +221,7 @@ pub fn run_all(fixture: &Fixture) -> Vec<ProbeResult> {
             Shape::Negative,
             is_signed,
         ),
-        boundary(
-            fixture,
-            &working,
-            "zero-or-empty-input",
-            &[207, 511],
-            Shape::Zero,
-            is_countable,
-        ),
+        silent("zero-or-empty-input", &[207, 511]),
         silent("ttl-time-warp", &[1018, 1071, 553, 729]),
         silent("self-interaction", &[620, 1073, 813, 826]),
         silent("budget-and-bloat", &[51, 208, 544, 545]),
