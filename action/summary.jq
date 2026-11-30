@@ -14,4 +14,9 @@ else "The contract could not be loaded in the test environment: \(.contract.load
 (.probes[] | select(.outcome == "flagged") |
   "<details><summary>\(.probe), the calls that show it</summary>\n\n"
   + ([.calls[] | "- **\(.step)**, `\(.function)(\(shown))` returned \(.result)" + (if .changed_state then " and changed state" else "" end)] | join("\n"))
-  + "\n\n</details>\n")
+  + "\n\n</details>\n"),
+(if (.decompiled // []) | length > 0 then
+  "<details><summary>Inspect the flagged code, decompiled by Inferara soroban-ret</summary>\n\nThis is a reconstruction from the compiled WASM, not your source. Signatures are exact, bodies are inferred.\n\n"
+  + ([.decompiled[] | "```rust\n\(.source)\n```"] | join("\n\n"))
+  + "\n\n</details>\n"
+else empty end)
