@@ -17,6 +17,23 @@ The findings come from the [Stellar Security Portal](https://stellarsecurityport
 | zero or empty input | removed, it flagged legitimate functions |
 | time-warp re-initialisation, self interaction, budget and bloat | planned |
 
+## Use it in your workflow
+
+Add one step after your contract is built.
+
+```yaml
+- run: stellar contract build
+- uses: devodii/soroban-audit-probes@v0.1.0
+```
+
+It finds the built WASM, runs the probes, writes a summary on the run page with the calls that show each flag, and adds an annotation for every flag.
+
+| Input | Default | What it does |
+|---|---|---|
+| `wasm` | `target/wasm32v1-none/release/*.wasm` | Which compiled contracts to probe. Several globs can be separated by spaces. |
+| `fail-on` | `certain` | `certain` fails the build only when a flagged write is on a contract that cannot authenticate anyone. `flagged` fails on any flag. `never` only reports. |
+| `version` | `latest` | The release of the probe runner to download. Its build attestation is checked first. |
+
 ## What it can and cannot claim today
 
 - The probes flag the control contract that has three audited bugs and stay quiet on the same contract with the fixes. CI checks this on every push.
