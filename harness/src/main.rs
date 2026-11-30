@@ -83,7 +83,8 @@ fn main() -> ExitCode {
             }
         }
     };
-    let decompiled = decompiled::flagged(&wasm, &probes);
+    let mut probes = probes;
+    let decompiled = decompiled::cross_check(&wasm, &mut probes);
     let text = serde_json::to_string_pretty(&Report {
         contract: info,
         functions,
