@@ -2,11 +2,28 @@
 
 [![ci](https://github.com/devodii/soroban-audit-probes/actions/workflows/ci.yml/badge.svg)](https://github.com/devodii/soroban-audit-probes/actions/workflows/ci.yml)
 
-Attack probes built from real Soroban audit findings, run against compiled contract WASM.
+Attack probes built from real Soroban audit findings, run against compiled contract WASM. Live page: https://devodii.github.io/soroban-audit-probes/
 
-Status: early. The probes and the playground are under construction, and nothing here claims a result yet.
+The findings come from the [Stellar Security Portal](https://stellarsecurityportal.com) by Inferara. The look of the page follows the portal's design system. The tokens and logo are copied from their repository, and `design/SOURCE.json` records the commit they came from.
 
-The findings come from the [Stellar Security Portal](https://stellarsecurityportal.com) by Inferara. The look of the playground follows the portal's design system. The tokens and logo are copied from their repository, and `design/SOURCE.json` records the commit they came from.
+## How a probe works
+
+`harness/` loads a compiled contract, reads its spec, builds typed arguments and runs each function in the Soroban test environment. A function is first run with valid input and authorisation mocked, to prove it works. Then exactly one thing changes: authorisation is removed, or a signed amount is set to -1. A probe flags something only if that single change turns a working call into a bad one. If the first call already fails, the result is `inconclusive`, never `clean`.
+
+| Probe | State |
+|---|---|
+| unauthenticated write | enabled |
+| negative amount | enabled |
+| zero or empty input | removed, it flagged legitimate functions |
+| time-warp re-initialisation, self interaction, budget and bloat | planned |
+
+## What it can and cannot claim today
+
+- The probes flag the control contract that has three audited bugs and stay quiet on the same contract with the fixes. CI checks this on every push.
+- A flag is a candidate for a human to check. Precision on real contracts has not been established.
+- The probes can only exercise part of a contract. On contracts found in public repositories that is about a third to a half of the functions, and on audited protocols it is 31%, because most functions need tokens, balances or other contracts that the test environment does not have.
+- Measured against audit findings that name a function, the probes found none of the audited bugs. Only 1 of the 8 named functions could be exercised at all.
+- A contract that never imports a host authorisation function cannot authenticate anyone, so a flagged write on it is certain rather than a candidate.
 
 ## Licence
 
