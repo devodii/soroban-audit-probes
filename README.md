@@ -2,9 +2,9 @@
 
 [![ci](https://github.com/devodii/soroban-audit-probes/actions/workflows/ci.yml/badge.svg)](https://github.com/devodii/soroban-audit-probes/actions/workflows/ci.yml)
 
-Attack probes built from real Soroban audit findings, run against compiled contract WASM. Live page: https://devodii.github.io/soroban-audit-probes/
+Attack probes built from real Soroban audit findings, run against compiled contract WASM.
 
-The findings come from the [Stellar Security Portal](https://stellarsecurityportal.com) by Inferara. The look of the page follows the portal's design system. The tokens and logo are copied from their repository, and `design/SOURCE.json` records the commit they came from.
+The findings come from the [Stellar Security Portal](https://stellarsecurityportal.com) by Inferara, and the flagged functions are decompiled with their [soroban-ret](https://github.com/Inferara/soroban-ret).
 
 ## How a probe works
 
