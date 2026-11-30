@@ -51,6 +51,12 @@ jobs:
         env:
           OUTCOME: ${{ steps.certain.outcome }}
         run: test "$OUTCOME" = failure
+      - name: The action reports a flagged contract without crashing when told not to fail
+        uses: ./
+        with:
+          wasm: ${{ runner.temp }}/vulnerable.wasm
+          runner: harness/target/debug/probe-runner
+          fail-on: never
       - name: The action passes the contract that has the fixes
         uses: ./
         with:
