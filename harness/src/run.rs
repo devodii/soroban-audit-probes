@@ -1,11 +1,15 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use soroban_sdk::{
-    testutils::Snapshot,
-    xdr::{LedgerEntryData, LedgerKey, ScErrorType, ScSpecEntry, ScSpecFunctionV0},
-    Address, Env, Symbol, Val, Vec as SorobanVec,
+    testutils::{MockAuth, MockAuthInvoke, Snapshot},
+    xdr::{
+        ContractEventBody, ContractId, Hash, LedgerEntryData, LedgerKey, ScAddress, ScErrorType,
+        ScSpecEntry, ScSpecFunctionV0, ScVal,
+    },
+    Address, Env, Symbol, TryFromVal, Val, Vec as SorobanVec,
 };
 
+use crate::stub::Stub;
 use crate::values::{Generator, Shape};
 
 const SETUP_FUNCTIONS: [&str; 5] = ["initialize", "initialise", "init", "__init", "setup"];
@@ -15,6 +19,8 @@ pub struct Fixture {
     pub snapshot: Snapshot,
     pub address: String,
     pub setup: Vec<(String, Outcome)>,
+    pub stubs: Vec<[u8; 32]>,
+    pub roles: Vec<(String, ScAddress)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,6 +52,7 @@ pub struct Call {
     pub outcome: Outcome,
     pub changed_state: bool,
     pub names_the_address: bool,
+    pub executable_changed: bool,
 }
 
 pub fn functions(entries: &[ScSpecEntry]) -> Vec<&ScSpecFunctionV0> {
@@ -92,39 +99,136 @@ fn invoke(env: &Env, address: &Address, function: &ScSpecFunctionV0, values: &[V
     let result = catch_unwind(AssertUnwindSafe(|| {
         env.try_invoke_contract::<Val, soroban_sdk::Error>(address, &name, arguments)
     }));
-    match result {
+    let outcome = match result {
         Ok(result) => classify(result),
         Err(_) => Outcome::Trapped,
+    };
+    if std::env::var("PROBE_DIAGNOSE").is_ok() && outcome != Outcome::Succeeded {
+        let events = env.host().get_diagnostic_events().unwrap_or_default();
+        let last: Vec<String> = events
+            .0
+            .iter()
+            .rev()
+            .take(4)
+            .map(|e| format!("{:?}", e.event))
+            .collect();
+        eprintln!(
+            "DIAG {} -> {:?}\n  {}",
+            function.name.to_utf8_string_lossy(),
+            outcome,
+            last.join("\n  ").chars().take(900).collect::<String>()
+        );
+    }
+    outcome
+}
+
+const MAX_REPAIRS: usize = 8;
+
+fn remember_roles(
+    env: &Env,
+    function: &ScSpecFunctionV0,
+    arguments: &[crate::values::Argument],
+    roles: &mut Vec<(String, ScAddress)>,
+) {
+    for (input, argument) in function.inputs.iter().zip(arguments) {
+        if !matches!(input.type_, soroban_sdk::xdr::ScSpecTypeDef::Address) {
+            continue;
+        }
+        let name = input.name.to_utf8_string_lossy();
+        if roles.iter().any(|(known, _)| *known == name) {
+            continue;
+        }
+        if let Ok(ScVal::Address(address)) = ScVal::try_from_val(env, &argument.value) {
+            roles.push((name, address));
+        }
     }
 }
 
-pub fn prepare(wasm: &[u8], entries: Vec<ScSpecEntry>) -> Result<Fixture, String> {
+fn call_targets(env: &Env) -> Vec<[u8; 32]> {
+    let Ok(events) = env.host().get_diagnostic_events() else {
+        return Vec::new();
+    };
+    events
+        .0
+        .iter()
+        .filter_map(|host_event| {
+            let ContractEventBody::V0(body) = &host_event.event.body;
+            let is_call = matches!(body.topics.first(), Some(ScVal::Symbol(name)) if name.0.to_utf8_string_lossy() == "fn_call");
+            match (is_call, body.topics.get(1)) {
+                (true, Some(ScVal::Bytes(bytes))) => bytes.0.as_slice().try_into().ok(),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+fn missing_callee(env: &Env, known: &[[u8; 32]]) -> Option<[u8; 32]> {
+    let targets = call_targets(env);
+    let own = *targets.first()?;
+    targets
+        .into_iter()
+        .rev()
+        .find(|id| *id != own && !known.contains(id))
+}
+
+fn stubbed(env: &Env, stubs: &[[u8; 32]]) {
+    for id in stubs {
+        let address = Address::try_from_val(env, &ScAddress::Contract(ContractId(Hash(*id))))
+            .expect("a contract address");
+        let _ = catch_unwind(AssertUnwindSafe(|| env.register_at(&address, Stub, ())));
+    }
+}
+
+enum Attempt {
+    Ready(Fixture),
+    Needs([u8; 32]),
+    Failed(String),
+}
+
+fn attempt(wasm: &[u8], entries: &[ScSpecEntry], stubs: &[[u8; 32]]) -> Attempt {
     let env = Env::default();
     env.mock_all_auths();
     env.cost_estimate().budget().reset_default();
-    let generator = Generator::new(&env, &entries);
-    let constructor = functions(&entries)
+    stubbed(&env, stubs);
+    let generator = Generator::new(&env, entries);
+    let constructor = functions(entries)
         .into_iter()
         .find(|f| f.name.to_utf8_string_lossy() == "__constructor");
+    let mut roles: Vec<(String, ScAddress)> = Vec::new();
     let constructor_values: Vec<Val> = match constructor {
-        Some(function) => generator
-            .arguments(function, None)
-            .ok_or("a constructor argument has a type the harness cannot build")?
-            .into_iter()
-            .map(|argument| argument.value)
-            .collect(),
+        Some(function) => match generator.arguments(function, None) {
+            Some(arguments) => {
+                remember_roles(&env, function, &arguments, &mut roles);
+                arguments
+                    .into_iter()
+                    .map(|argument| argument.value)
+                    .collect()
+            }
+            None => {
+                return Attempt::Failed(
+                    "a constructor argument has a type the harness cannot build".into(),
+                )
+            }
+        },
         None => Vec::new(),
     };
     let constructor_arguments = SorobanVec::<Val>::from_slice(&env, &constructor_values);
-    let address = catch_unwind(AssertUnwindSafe(|| {
+    let address = match catch_unwind(AssertUnwindSafe(|| {
         env.register(wasm, constructor_arguments)
-    }))
-    .map_err(|_| {
-        "the contract could not be deployed with plain constructor arguments".to_string()
-    })?;
+    })) {
+        Ok(address) => address,
+        Err(_) => {
+            return match missing_callee(&env, stubs) {
+                Some(id) => Attempt::Needs(id),
+                None => Attempt::Failed(
+                    "the contract could not be deployed with plain constructor arguments".into(),
+                ),
+            }
+        }
+    };
 
     let mut setup = Vec::new();
-    for function in functions(&entries) {
+    for function in functions(entries) {
         let name = function.name.to_utf8_string_lossy();
         if !SETUP_FUNCTIONS.contains(&name.as_str()) {
             continue;
@@ -132,18 +236,56 @@ pub fn prepare(wasm: &[u8], entries: Vec<ScSpecEntry>) -> Result<Fixture, String
         let Some(arguments) = generator.arguments(function, None) else {
             continue;
         };
+        remember_roles(&env, function, &arguments, &mut roles);
         let values: Vec<Val> = arguments.iter().map(|argument| argument.value).collect();
-        setup.push((name, invoke(&env, &address, function, &values)));
+        let outcome = invoke(&env, &address, function, &values);
+        if outcome != Outcome::Succeeded {
+            if let Some(id) = missing_callee(&env, stubs) {
+                return Attempt::Needs(id);
+            }
+        }
+        setup.push((name, outcome));
     }
 
     let text = address.to_string();
     let mut buffer = [0u8; 56];
     text.copy_into_slice(&mut buffer);
-    Ok(Fixture {
-        entries,
+    Attempt::Ready(Fixture {
+        entries: entries.to_vec(),
         snapshot: env.to_snapshot(),
         address: String::from_utf8_lossy(&buffer).into_owned(),
         setup,
+        stubs: stubs.to_vec(),
+        roles,
+    })
+}
+
+pub fn prepare(wasm: &[u8], entries: Vec<ScSpecEntry>) -> Result<Fixture, String> {
+    let mut stubs: Vec<[u8; 32]> = Vec::new();
+    for _ in 0..=MAX_REPAIRS {
+        match attempt(wasm, &entries, &stubs) {
+            Attempt::Ready(fixture) => return Ok(fixture),
+            Attempt::Failed(reason) => return Err(reason),
+            Attempt::Needs(id) => stubs.push(id),
+        }
+    }
+    Err("the contract needs more than a few other contracts to set up".into())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Actor {
+    Everyone,
+    Nobody,
+    Stranger,
+}
+
+fn executable(state: &[(LedgerKey, LedgerEntryData)], target: &ScAddress) -> Option<String> {
+    state.iter().find_map(|(_, data)| match data {
+        LedgerEntryData::ContractData(entry) if entry.contract == *target => match &entry.val {
+            ScVal::ContractInstance(instance) => Some(format!("{:?}", instance.executable)),
+            _ => None,
+        },
+        _ => None,
     })
 }
 
@@ -153,19 +295,71 @@ pub fn call(
     authorised: bool,
     changed: Option<(usize, Shape)>,
 ) -> Option<Call> {
+    let actor = if authorised {
+        Actor::Everyone
+    } else {
+        Actor::Nobody
+    };
+    call_with(fixture, function, actor, changed, None)
+}
+
+pub fn call_as_stranger(fixture: &Fixture, function: &ScSpecFunctionV0) -> Option<Call> {
+    call_with(fixture, function, Actor::Stranger, None, None)
+}
+
+pub fn call_as_role(
+    fixture: &Fixture,
+    function: &ScSpecFunctionV0,
+    role: &ScAddress,
+) -> Option<Call> {
+    call_with(fixture, function, Actor::Everyone, None, Some(role))
+}
+
+fn call_with(
+    fixture: &Fixture,
+    function: &ScSpecFunctionV0,
+    actor: Actor,
+    changed: Option<(usize, Shape)>,
+    forced: Option<&ScAddress>,
+) -> Option<Call> {
     let env = Env::from_snapshot(fixture.snapshot.clone());
-    if authorised {
+    stubbed(&env, &fixture.stubs);
+    if actor == Actor::Everyone {
         env.mock_all_auths();
     }
     env.cost_estimate().budget().reset_default();
     let address = Address::from_str(&env, &fixture.address);
-    let generator = Generator::new(&env, &fixture.entries);
+    let stranger = (actor == Actor::Stranger).then(|| {
+        Address::try_from_val(&env, &ScAddress::Contract(ContractId(Hash([0xAA; 32]))))
+            .expect("a contract address")
+    });
+    let mut generator = Generator::new(&env, &fixture.entries).with_roles(fixture.roles.clone());
+    if let Some(stranger) = &stranger {
+        generator = generator.with_stranger(stranger.clone());
+    } else if let Some(role) = forced {
+        generator =
+            generator.with_stranger(Address::try_from_val(&env, role).expect("a role address"));
+    }
     let arguments = generator.arguments(function, changed)?;
     let values: Vec<Val> = arguments.iter().map(|argument| argument.value).collect();
+    if let Some(stranger) = &stranger {
+        let name = function.name.to_utf8_string_lossy();
+        env.mock_auths(&[MockAuth {
+            address: stranger,
+            invoke: &MockAuthInvoke {
+                contract: &address,
+                fn_name: &name,
+                args: SorobanVec::<Val>::from_slice(&env, &values),
+                sub_invokes: &[],
+            },
+        }]);
+    }
+    let target: ScAddress = (&address).try_into().ok()?;
     let before = state(&env.to_snapshot());
     let outcome = invoke(&env, &address, function, &values);
     let after = state(&env.to_snapshot());
     let changed_state = after != before;
+    let executable_changed = executable(&before, &target) != executable(&after, &target);
     let needles = generator.addresses();
     let names_the_address =
         after
@@ -184,5 +378,6 @@ pub fn call(
         outcome,
         changed_state,
         names_the_address,
+        executable_changed,
     })
 }

@@ -1,7 +1,7 @@
 use soroban_sdk::xdr::{ScSpecFunctionV0, ScSpecTypeDef};
 
 use crate::report::{CallRecord, FunctionRecord, ProbeResult, Verdict};
-use crate::run::{call, functions, Call, Fixture, Outcome};
+use crate::run::{call, call_as_role, call_as_stranger, functions, Call, Fixture, Outcome};
 use crate::values::Shape;
 
 const MAX_SAMPLES: usize = 3;
@@ -75,6 +75,7 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
     let change = match probe {
         "unauthenticated-write" => "same call with no authorisation",
         "negative-amount" => "same call with -1",
+        "wrong-principal-auth" => "same call signed only by a stranger with no role",
         _ => "same call with the input changed",
     };
     let Tally {
@@ -138,6 +139,28 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
         citations: citations.to_vec(),
         confidence: None,
     }
+}
+
+fn wrong_principal(working: &[Working], fixture: &Fixture) -> ProbeResult {
+    let mut tally = Tally::new();
+    for item in working.iter().filter(|item| {
+        acts_for_an_address(item.function) && !is_initialiser(&item.baseline.function)
+    }) {
+        tally.tried += 1;
+        let Some(stranger) = call_as_stranger(fixture, item.function) else {
+            continue;
+        };
+        tally.sample(&stranger);
+        match (&stranger.outcome, stranger.executable_changed) {
+            (Outcome::Succeeded, true) => tally.flagged.push((
+                stranger.function.clone(),
+                vec![call_copy(&item.baseline), stranger],
+            )),
+            (Outcome::Succeeded, false) => {}
+            _ => tally.clean += 1,
+        }
+    }
+    settle("wrong-principal-auth", &[305], tally)
 }
 
 fn unauthenticated_write(
@@ -230,6 +253,7 @@ fn call_copy(call: &Call) -> Call {
         outcome: call.outcome.clone(),
         changed_state: call.changed_state,
         names_the_address: call.names_the_address,
+        executable_changed: call.executable_changed,
     }
 }
 
@@ -243,7 +267,26 @@ pub fn run_all(
         .into_iter()
         .filter(|function| !function.name.to_utf8_string_lossy().starts_with("__"))
     {
-        let baseline = call(fixture, function, true, None);
+        let mut baseline = call(fixture, function, true, None);
+        if baseline
+            .as_ref()
+            .is_none_or(|call| call.outcome != Outcome::Succeeded)
+        {
+            let mut distinct = Vec::new();
+            for (_, role) in &fixture.roles {
+                if !distinct.contains(role) {
+                    distinct.push(role.clone());
+                }
+            }
+            for role in &distinct {
+                if let Some(retry) = call_as_role(fixture, function, role) {
+                    if retry.outcome == Outcome::Succeeded {
+                        baseline = Some(retry);
+                        break;
+                    }
+                }
+            }
+        }
         records.push(FunctionRecord {
             name: function.name.to_utf8_string_lossy(),
             exercised: baseline
@@ -283,6 +326,7 @@ pub fn run_all(
     if working.is_empty() {
         let none = [
             "unauthenticated-write",
+            "wrong-principal-auth",
             "negative-amount",
             "zero-or-empty-input",
             "ttl-time-warp",
@@ -293,6 +337,7 @@ pub fn run_all(
     }
     let probes = vec![
         unauthenticated_write(fixture, &working, &mut records),
+        wrong_principal(&working, fixture),
         boundary(
             fixture,
             &mut records,
@@ -312,7 +357,8 @@ pub fn run_all(
         .iter_mut()
         .filter(|probe| probe.outcome == Verdict::Flagged)
     {
-        let certain = probe.probe == "unauthenticated-write" && !calls_auth_function;
+        let certain = probe.probe == "wrong-principal-auth"
+            || (probe.probe == "unauthenticated-write" && !calls_auth_function);
         probe.confidence = Some(if certain { "certain" } else { "candidate" });
     }
     (probes, records)

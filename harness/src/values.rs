@@ -2,12 +2,13 @@ use std::cell::RefCell;
 
 use soroban_sdk::{
     testutils::Address as _,
-    xdr::{ScSpecEntry, ScSpecFunctionV0, ScSpecTypeDef, ScSpecUdtUnionCaseV0, ScVal},
-    Address, Bytes, Env, IntoVal, Map, String as SorobanString, Symbol, TryFromVal, Val,
+    xdr::{ScAddress, ScSpecEntry, ScSpecFunctionV0, ScSpecTypeDef, ScSpecUdtUnionCaseV0, ScVal},
+    Address, Bytes, BytesN, Env, IntoVal, Map, String as SorobanString, Symbol, TryFromVal, Val,
     Vec as SorobanVec, I256, U256,
 };
 
 const MAX_DEPTH: usize = 4;
+const NOOP_WASM: &[u8] = include_bytes!("noop.wasm");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
@@ -26,15 +27,37 @@ pub struct Generator<'a> {
     env: &'a Env,
     entries: &'a [ScSpecEntry],
     addresses: RefCell<Vec<String>>,
+    uploaded: Option<BytesN<32>>,
+    stranger: Option<Address>,
+    roles: Vec<(String, ScAddress)>,
+    current: RefCell<String>,
 }
 
 impl<'a> Generator<'a> {
     pub fn new(env: &'a Env, entries: &'a [ScSpecEntry]) -> Self {
+        let uploaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            env.deployer().upload_contract_wasm(NOOP_WASM)
+        }))
+        .ok();
         Self {
             env,
             entries,
             addresses: RefCell::new(Vec::new()),
+            uploaded,
+            stranger: None,
+            roles: Vec::new(),
+            current: RefCell::new(String::new()),
         }
+    }
+
+    pub fn with_roles(mut self, roles: Vec<(String, ScAddress)>) -> Self {
+        self.roles = roles;
+        self
+    }
+
+    pub fn with_stranger(mut self, stranger: Address) -> Self {
+        self.stranger = Some(stranger);
+        self
     }
 
     pub fn addresses(&self) -> Vec<String> {
@@ -55,6 +78,7 @@ impl<'a> Generator<'a> {
                     Some((target, shape)) if target == index => shape,
                     _ => Shape::Valid,
                 };
+                *self.current.borrow_mut() = input.name.to_utf8_string_lossy();
                 let value = self.value(&input.type_, shape, 0)?;
                 Some(Argument {
                     name: input.name.to_utf8_string_lossy(),
@@ -89,6 +113,9 @@ impl<'a> Generator<'a> {
             ScSpecTypeDef::Bytes => {
                 Bytes::from_slice(env, if shape == Shape::Zero { &[] } else { &[1] }).into_val(env)
             }
+            ScSpecTypeDef::BytesN(n) if n.n == 32 && self.uploaded.is_some() => {
+                self.uploaded.clone().expect("checked above").into_val(env)
+            }
             ScSpecTypeDef::BytesN(n) => {
                 Bytes::from_slice(env, &vec![0; n.n as usize]).into_val(env)
             }
@@ -98,7 +125,18 @@ impl<'a> Generator<'a> {
             }
             ScSpecTypeDef::Symbol => Symbol::new(env, "a").into_val(env),
             ScSpecTypeDef::Address | ScSpecTypeDef::MuxedAddress => {
-                let value: Val = Address::generate(env).into_val(env);
+                let name = self.current.borrow().clone();
+                let who = self
+                    .stranger
+                    .clone()
+                    .or_else(|| {
+                        self.roles
+                            .iter()
+                            .find(|(role, _)| *role == name)
+                            .and_then(|(_, address)| Address::try_from_val(env, address).ok())
+                    })
+                    .unwrap_or_else(|| Address::generate(env));
+                let value: Val = who.into_val(env);
                 if let Ok(address) = ScVal::try_from_val(env, &value) {
                     self.addresses.borrow_mut().push(format!("{address:?}"));
                 }

@@ -2,6 +2,7 @@ mod decompiled;
 mod probes;
 mod report;
 mod run;
+mod stub;
 mod values;
 
 use std::{env, fs, process::ExitCode};
