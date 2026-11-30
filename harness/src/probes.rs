@@ -24,6 +24,21 @@ fn record(call: &Call) -> CallRecord {
     }
 }
 
+fn is_initialiser(name: &str) -> bool {
+    ["init", "setup"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+}
+
+fn acts_for_an_address(function: &ScSpecFunctionV0) -> bool {
+    function.inputs.iter().any(|input| {
+        matches!(
+            input.type_,
+            ScSpecTypeDef::Address | ScSpecTypeDef::MuxedAddress
+        )
+    })
+}
+
 fn is_signed(ty: &ScSpecTypeDef) -> bool {
     matches!(
         ty,
@@ -110,7 +125,11 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
 
 fn unauthenticated_write(fixture: &Fixture, working: &[Working]) -> ProbeResult {
     let mut tally = Tally::new();
-    for item in working.iter().filter(|item| item.baseline.changed_state) {
+    for item in working.iter().filter(|item| {
+        item.baseline.changed_state
+            && acts_for_an_address(item.function)
+            && !is_initialiser(&item.baseline.function)
+    }) {
         tally.tried += 1;
         let Some(open) = call(fixture, item.function, false, None) else {
             continue;
