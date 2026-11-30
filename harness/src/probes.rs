@@ -11,8 +11,9 @@ struct Working<'a> {
     baseline: Call,
 }
 
-fn record(call: &Call) -> CallRecord {
+fn record(call: &Call, step: &'static str) -> CallRecord {
     CallRecord {
+        step,
         function: call.function.clone(),
         args: call
             .arguments
@@ -71,6 +72,11 @@ impl Tally {
 }
 
 fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
+    let change = match probe {
+        "unauthenticated-write" => "same call with no authorisation",
+        "negative-amount" => "same call with -1",
+        _ => "same call with the input changed",
+    };
     let Tally {
         flagged,
         samples,
@@ -88,7 +94,11 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
             Some(flagged[0].0.clone()),
             flagged
                 .iter()
-                .flat_map(|(_, calls)| calls.iter().map(record))
+                .flat_map(|(_, calls)| {
+                    calls.iter().enumerate().map(|(index, call)| {
+                        record(call, if index == 0 { "normal call" } else { change })
+                    })
+                })
                 .collect(),
         )
     } else if clean > 0 {
@@ -96,7 +106,10 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
             Verdict::Clean,
             format!("{clean} of {tried} testable calls refused the changed input"),
             None,
-            samples.iter().map(record).collect(),
+            samples
+                .iter()
+                .map(|call| record(call, "tested call"))
+                .collect(),
         )
     } else if tried == 0 {
         (
@@ -110,7 +123,10 @@ fn settle(probe: &'static str, citations: &[u32], tally: Tally) -> ProbeResult {
             Verdict::Inconclusive,
             format!("{tried} testable calls failed for a reason other than the changed input"),
             None,
-            samples.iter().map(record).collect(),
+            samples
+                .iter()
+                .map(|call| record(call, "tested call"))
+                .collect(),
         )
     };
     ProbeResult {

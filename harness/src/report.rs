@@ -80,6 +80,7 @@ pub struct ProbeResult {
 
 #[derive(Serialize)]
 pub struct CallRecord {
+    pub step: &'static str,
     pub function: String,
     pub args: serde_json::Map<String, serde_json::Value>,
     pub result: String,

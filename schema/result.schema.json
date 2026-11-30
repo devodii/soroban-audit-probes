@@ -115,11 +115,15 @@
             "items": {
               "type": "object",
               "required": [
+                "step",
                 "function",
                 "args",
                 "result"
               ],
               "properties": {
+                "step": {
+                  "type": "string"
+                },
                 "function": {
                   "type": "string"
                 },
@@ -127,23 +131,10 @@
                   "type": "object"
                 },
                 "result": {
-                  "enum": [
-                    "ok",
-                    "contract-error",
-                    "auth-error",
-                    "budget-exceeded",
-                    "archived",
-                    "trap"
-                  ]
-                },
-                "detail": {
                   "type": "string"
                 },
-                "cpu_instructions": {
-                  "type": "integer"
-                },
-                "memory_bytes": {
-                  "type": "integer"
+                "changed_state": {
+                  "type": "boolean"
                 }
               }
             }
