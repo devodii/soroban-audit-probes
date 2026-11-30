@@ -40,6 +40,19 @@ jobs:
         run: |
           harness/target/debug/probe-runner "$RUNNER_TEMP/fixed.wasm" > fixed.json
           jq -e '[.probes[] | select(.outcome == "flagged")] | length == 0' fixed.json
+      - name: Build the finding 305 control with its bug and with the fix
+        working-directory: controls/rewarder
+        run: |
+          stellar contract build
+          cp target/wasm32v1-none/release/rewarder.wasm "$RUNNER_TEMP/rewarder-vulnerable.wasm"
+          stellar contract build --features fixed
+          cp target/wasm32v1-none/release/rewarder.wasm "$RUNNER_TEMP/rewarder-fixed.wasm"
+      - name: The probes catch a stranger upgrading the contract and clear the fix
+        run: |
+          harness/target/debug/probe-runner "$RUNNER_TEMP/rewarder-vulnerable.wasm" > rewarder-vulnerable.json
+          jq -e '[.probes[] | select(.probe == "wrong-principal-auth" and .outcome == "flagged" and .confidence == "certain")] | length == 1' rewarder-vulnerable.json
+          harness/target/debug/probe-runner "$RUNNER_TEMP/rewarder-fixed.wasm" > rewarder-fixed.json
+          jq -e '[.probes[] | select(.probe == "wrong-principal-auth" and .outcome == "clean")] | length == 1' rewarder-fixed.json
       - name: The action fails a build whose contract cannot authenticate anyone
         id: certain
         continue-on-error: true
