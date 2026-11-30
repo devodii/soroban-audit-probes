@@ -30,7 +30,7 @@ It finds the built WASM, runs the probes, writes a summary on the run page with 
 
 | Input | Default | What it does |
 |---|---|---|
-| `wasm` | `target/wasm32v1-none/release/*.wasm` | Which compiled contracts to probe. Several globs can be separated by spaces. |
+| `wasm` | `target/wasm32v1-none/release/*.wasm` | Which compiled contracts to probe. Several globs can be separated by spaces, and `**` matches nested folders. |
 | `fail-on` | `certain` | `certain` fails the build only when a flagged write is on a contract that cannot authenticate anyone. `flagged` fails on any flag. `never` only reports. |
 | `version` | `latest` | The release of the probe runner to download. Its build attestation is checked first. |
 

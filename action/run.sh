@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-shopt -s nullglob
+shopt -s nullglob globstar
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
