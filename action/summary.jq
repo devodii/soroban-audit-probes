@@ -17,7 +17,7 @@ else "The contract could not be loaded in the test environment: \(.contract.load
   + "\n\n</details>\n"),
 (if (.decompiled // []) | length > 0 then
   "<details><summary>Inspect the flagged code, decompiled by Inferara soroban-ret</summary>\n\nThis is a reconstruction from the compiled WASM, not your source. Signatures are exact, bodies are inferred.\n\n"
-  + (if $inspect != "" then "[Open it in the inspector, powered by Inferara](\($inspect))\n\n" else "" end)
+  + (if $inspect != "" then "[Open it in Inferara Dev Tools](\($inspect))\n\n" else "" end)
   + ([.decompiled[] | "```rust\n\(.source)\n```"] | join("\n\n"))
   + "\n\n</details>\n"
 else empty end)
