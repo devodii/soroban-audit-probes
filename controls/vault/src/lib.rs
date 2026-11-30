@@ -1,8 +1,8 @@
 #![no_std]
 //! Control contract for the probes. Without the `fixed` feature it carries three
 //! bugs found in real audits: a write with no authorisation, a signed amount that
-//! is never checked, and an admin change that anyone can make. With `fixed` it
-//! has the matching fixes.
+//! is never checked, and an admin change that anyone can make. It never calls an
+//! auth function at all. With `fixed` it has the matching fixes.
 
 use soroban_sdk::{contract, contractimpl, contracttype, panic_with_error, Address, Env};
 
@@ -25,6 +25,7 @@ pub struct Vault;
 #[contractimpl]
 impl Vault {
     pub fn initialize(env: Env, admin: Address) {
+        #[cfg(feature = "fixed")]
         admin.require_auth();
         env.storage().instance().set(&Key::Admin, &admin);
     }
