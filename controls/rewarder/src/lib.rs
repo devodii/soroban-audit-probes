@@ -20,6 +20,9 @@ pub struct Rewarder;
 impl Rewarder {
     pub fn initialize(env: Env, operator: Address) {
         operator.require_auth();
+        if cfg!(feature = "fixed") {
+            assert!(!env.storage().instance().has(&Key::Operator), "already initialised");
+        }
         env.storage().instance().set(&Key::Operator, &operator);
     }
 

@@ -27,6 +27,9 @@ impl Vault {
     pub fn initialize(env: Env, admin: Address) {
         #[cfg(feature = "fixed")]
         admin.require_auth();
+        if cfg!(feature = "fixed") {
+            assert!(!env.storage().instance().has(&Key::Admin), "already initialised");
+        }
         env.storage().instance().set(&Key::Admin, &admin);
     }
 
