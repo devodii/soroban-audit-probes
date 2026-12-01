@@ -30,7 +30,7 @@ fn calls_auth_function(wasm: &[u8]) -> bool {
             Payload::ImportSection(imports) => imports
                 .into_iter()
                 .filter_map(Result::ok)
-                .any(|import| import.module == "a" && matches!(import.name, "0" | "1")),
+                .any(|import| import.module == "a" && matches!(import.name, "0" | "_")),
             _ => false,
         })
 }
